@@ -2470,7 +2470,8 @@ img.huechange { filter: hue-rotate(120deg); }
 .chart-area-band .sidebar-select {
   width: auto;
   height: 22px;
-  padding: 1px 4px;
+  padding: 1px 20px 1px 4px;
+  background-position: right 5px center;
   font-size: 1em;
 }
 
