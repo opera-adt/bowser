@@ -1,6 +1,6 @@
-import { captureAnimationContext } from '../../map/animationContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppFields, useGetAppState } from '../../context/AppContext';
+import { captureAnimationContext } from '../../map/animationContext';
 import { useViewBounds } from '../../map/viewBounds';
 import { activeRefTime } from '../../utils/refDate';
 import { applicableMasks } from '../../utils/maskCompatibility';
@@ -8,13 +8,16 @@ import { exportFilename } from '../../utils/exportFilename';
 import { saveFile } from '../../utils/saveFile';
 import { useSpacedEffect } from '../../hooks/useSpacedEffect';
 import { errorDetail } from '../../utils/errorDetail';
-import type { Overlay } from '../../types';
+import type { MapAnnotation, Overlay } from '../../types';
 
 // The server's outline limits (src/bowser/animation_vectors.py and animation.py), checked
 // here first so an oversized layer is named and never sent.
 const MAX_OUTLINE_LAYERS = 5;
 const MAX_OUTLINE_GEOMETRIES = 100;
 const MAX_OUTLINE_VERTICES = 5000;
+// The server's text label limits (AnimationRequest.labels and AnimationLabel.text).
+const MAX_LABELS = 20;
+const MAX_LABEL_CHARACTERS = 80;
 
 function countVertices(coordinates: unknown): number {
   if (!Array.isArray(coordinates)) return 0;
@@ -61,13 +64,31 @@ function outlineSelection(overlays: Overlay[] | undefined) {
   return { count: layers.length, tiled, problem: null, json: JSON.stringify(payload) };
 }
 
-/** Name the offending annotation before any export request is sent. */
+/**
+ * Name the offending annotation before any export request is sent. Characters are counted
+ * as the server counts them (code points, not UTF-16 units).
+ */
 export function animationLabelProblem(annotations: { text: string }[]): string | null {
-  if (annotations.length > 20) return `Text annotations: ${annotations.length} labels; at most 20 can be exported. Hide or remove extra labels.`;
+  if (annotations.length > MAX_LABELS) {
+    return `Text annotations: ${annotations.length} labels; at most ${MAX_LABELS} can be exported. Hide or remove extra labels.`;
+  }
   for (const [i, a] of annotations.entries()) {
-    if (!a.text || a.text.length > 80) return `Annotation ${i + 1} (“${a.text.slice(0, 40)}”): use 1–80 characters before exporting.`;
+    const characters = [...a.text];
+    if (characters.length < 1 || characters.length > MAX_LABEL_CHARACTERS) {
+      return `Annotation ${i + 1} (“${characters.slice(0, 40).join('')}”): use 1–${MAX_LABEL_CHARACTERS} characters before exporting.`;
+    }
   }
   return null;
+}
+
+/** Map annotations as GIF labels when they fit the server's limits, otherwise the reason. */
+function labelSelection(annotations: MapAnnotation[] | undefined) {
+  const shown = annotations ?? [];
+  const problem = animationLabelProblem(shown);
+  if (problem) return { labels: null, problem };
+  const labels = shown.map(a => ({ text: a.text, lon: a.position[1], lat: a.position[0],
+    color: a.color, font_size: a.fontSize }));
+  return { labels, problem: null };
 }
 
 /** First GIF contribution: scalar raster only; no hidden viewer-state changes. */
@@ -111,13 +132,16 @@ export default function AnimationExport() {
   const invalidOutlines = !!outlines && (outlines.count < 1 || outlines.count > MAX_OUTLINE_LAYERS);
   const outlineProblem = outlines?.problem ?? null;
   const invalidPoints = includePoints && (visiblePoints.length < 1 || visiblePoints.length > 5);
-  const labelProblem = includeLabels ? animationLabelProblem(state.annotations) : null;
-  const basicEligible = !labelProblem && (!includeContext || crop) && !invalidOutlines && !outlineProblem && !invalidPoints && supported && !!layer && labels.length >= 2 && count >= 2 && count <= 90 && !state.wrapEnabled && !complex && Number.isFinite(state.vmin) && Number.isFinite(state.vmax) && state.vmax > state.vmin && (!crop || !!viewBounds);
+  const labelChoice = useMemo(() => includeLabels ? labelSelection(state.annotations) : null, [includeLabels, state.annotations]);
+  const labelProblem = labelChoice?.problem ?? null;
+  // A background is captured from the visible map, so it needs the cropped view.
+  const contextNeedsCrop = includeContext && !crop;
+  const basicEligible = !contextNeedsCrop && !labelProblem && !invalidOutlines && !outlineProblem && !invalidPoints && supported && !!layer && labels.length >= 2 && count >= 2 && count <= 90 && !state.wrapEnabled && !complex && Number.isFinite(state.vmin) && Number.isFinite(state.vmax) && state.vmax > state.vmin && (!crop || !!viewBounds);
   const ref = state.refEnabled && info?.uses_spatial_ref && info.algorithm === 'shift';
   const refTime = info ? activeRefTime(info, state.refTimeIndex?.[layer], state.dataMode) : null;
   const b = crop ? viewBounds : null;
   const body = {
-    ...(includeLabels ? { labels: state.annotations.map(a=>({ text:a.text,lon:a.position[1],lat:a.position[0],color:a.color,font_size:a.fontSize })) } : {}),
+    ...(labelChoice?.labels ? { labels: labelChoice.labels } : {}),
     ...(includeContext ? { include_context: true } : {}),
     variable: layer, start_index: start, end_index: end, fps,
     vmin: state.vmin, vmax: state.vmax, colormap: state.colormap,
@@ -136,7 +160,9 @@ export default function AnimationExport() {
   // The outlines arrive already serialized (memoized above) and are appended as the last key.
   const bodyKey = outlines?.json ? `${JSON.stringify(body).slice(0, -1)},"outlines":${outlines.json}}` : JSON.stringify(body);
   const planKey = suffix + bodyKey;
-  const latestPlanKey = useRef(planKey); latestPlanKey.current = planKey;
+  // The settings the page shows now, compared after the background capture.
+  const latestPlanKey = useRef(planKey);
+  latestPlanKey.current = planKey;
   useSpacedEffect(() => {
     if (!basicEligible || busy) return;
     const request = new AbortController();
@@ -164,8 +190,12 @@ export default function AnimationExport() {
     try {
       const opacity = getState().opacity;
       const background = includeContext ? await captureAnimationContext(request.signal) : null;
-      if (latestPlanKey.current !== planKey || (includeContext && getState().opacity !== opacity)) throw new Error('Export settings changed during capture. Review them and retry.');
-      const renderedBody = background ? JSON.stringify({ ...JSON.parse(bodyKey), background, raster_opacity: opacity }) : bodyKey;
+      if (latestPlanKey.current !== planKey || (includeContext && getState().opacity !== opacity)) {
+        throw new Error('Export settings changed during capture. Review them and retry.');
+      }
+      const renderedBody = background
+        ? JSON.stringify({ ...JSON.parse(bodyKey), background, raster_opacity: opacity })
+        : bodyKey;
       const response = await fetch(`/export/animation${catalog ? `?dataset=${encodeURIComponent(catalog)}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: renderedBody, signal: request.signal,
       });
@@ -216,11 +246,17 @@ export default function AnimationExport() {
           Include visible vector outlines (black)
         </label>
         {includeOutlines && <div className="row-label">Uses 1–5 visible vector layers, at most 100 features per layer and 5,000 vertices in total. Large files drawn from server tiles are not included. Black outlines with a white halo; no fills, text labels or feature properties.</div>}
-      <label className="row-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input aria-label="Include text annotations (up to 20)" type="checkbox" checked={includeLabels} disabled={busy}
-        onChange={e => setIncludeLabels(e.target.checked)} />Include text annotations (up to 20)</label>
-      <label className="row-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input aria-label="Include background and its opacity" type="checkbox" checked={includeContext} disabled={busy}
-        onChange={e => setIncludeContext(e.target.checked)} />Include background and its opacity</label>
-      {includeContext && <div className="row-label">Current viewport only. Keep one flat, north-up map; background tiles must be loaded. Source attribution is included. Foreground opacity follows the map.</div>}
+        <label className="row-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input aria-label="Include text annotations in GIF" type="checkbox" checked={includeLabels} disabled={busy}
+            onChange={e => setIncludeLabels(e.target.checked)} />
+          Include text annotations (up to 20)
+        </label>
+        <label className="row-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input aria-label="Include background in GIF" type="checkbox" checked={includeContext} disabled={busy}
+            onChange={e => setIncludeContext(e.target.checked)} />
+          Include background and its opacity
+        </label>
+        {includeContext && <div className="row-label">Current viewport only. Keep one flat, north-up map; background tiles must be loaded. Source attribution is included. Foreground opacity follows the map.</div>}
       </fieldset>
       <button type="button" className="hist-btn" style={{ width: '100%' }} disabled={!eligible || busy} onClick={download}>
         <i className={`fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-download'}`} style={{ marginRight: 6 }}></i>
@@ -237,9 +273,9 @@ export default function AnimationExport() {
       {invalidOutlines && <div className="row-label">Outlines need 1–5 visible vector layers: {outlines!.count > MAX_OUTLINE_LAYERS ? 'hide extra layers in Overlays' : outlines!.tiled.length ? 'add or show a smaller vector layer in Overlays' : 'add or show a vector layer in Overlays'}.</div>}
       {outlines && outlines.tiled.length > 0 && <div className="row-label">Not included in outlines, drawn from server tiles: {outlines.tiled.map(name => `“${name}”`).join(', ')}.</div>}
       {outlineProblem && <div role="alert" className="row-label">{outlineProblem}</div>}
-      {includeContext && !crop && <div role="alert" className="row-label">Background export requires Crop to current view.</div>}
+      {contextNeedsCrop && <div role="alert" className="row-label">Background export requires Crop to current view.</div>}
       {labelProblem && <div role="alert" className="row-label">{labelProblem}</div>}
-      {!labelProblem && !(includeContext && !crop) && !basicEligible && !invalidPoints && !invalidOutlines && !outlineProblem && <div className="row-label">Choose 2–90 saved epochs from a real-valued time series, with Rewrap off.</div>}
+      {!basicEligible && !invalidPoints && !invalidOutlines && !outlineProblem && !labelProblem && !contextNeedsCrop && <div className="row-label">Choose 2–90 saved epochs from a real-valued time series, with Rewrap off.</div>}
       {error && <div role="alert" className="row-label" style={{ color: 'var(--sb-red)' }}>{error}</div>}
     </>
   </div>;

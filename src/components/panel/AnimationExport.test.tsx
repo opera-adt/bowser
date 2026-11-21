@@ -34,15 +34,20 @@ it('names excessive or overlong text annotations before export', () => {
   expect(animationLabelProblem([{ text: 'Long annotation '.repeat(8) }])).toContain('Annotation 1');
   expect(animationLabelProblem(Array.from({length:21},()=>({text:'Example'})))).toContain('21 labels');
   expect(animationLabelProblem([{text:'Known location'}])).toBeNull();
+  expect(animationLabelProblem([{ text: '🌋'.repeat(80) }])).toBeNull();
+  expect(animationLabelProblem([{ text: '' }])).toContain('Annotation 1');
 });
 
 it('explains that background capture requires the current crop', async () => {
   render(<AnimationExport />);
   await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(screen.getByLabelText('Include background and its opacity'));
+  fireEvent.click(screen.getByLabelText('Include background in GIF'));
   fireEvent.click(screen.getByLabelText('Crop GIF to current view'));
   expect(screen.getByText('Background export requires Crop to current view.')).toBeTruthy();
+  expect(screen.queryByText(/Choose 2–90 saved epochs/)).toBeNull();
   expect((button() as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('Crop GIF to current view'));
+  expect(screen.queryByText(/Background export requires Crop/)).toBeNull();
 });
 
 describe('raster GIF export controls', () => {
@@ -111,7 +116,7 @@ describe('raster GIF export controls', () => {
       render(<AnimationExport />);
       await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(screen.getByLabelText('Include vector outlines in GIF'));
-      fireEvent.click(screen.getByLabelText('Include background and its opacity'));
+      fireEvent.click(screen.getByLabelText('Include background in GIF'));
       await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(button());
       await waitFor(() => expect(saveFile).toHaveBeenCalled());
@@ -281,5 +286,51 @@ describe('vector outline limits', () => {
     await waitFor(() => expect(screen.getByLabelText('Include vector outlines in GIF')).toBeTruthy());
     tick();
     expect(screen.getByText(/at most 100 features per layer and 5,000 vertices in total/)).toBeTruthy();
+  });
+});
+
+describe('text labels and background', () => {
+  const posts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  const annotation = (id: string, text: string) => ({ id, text, position: [1, 3] as [number, number], color: '#ffcc00', fontSize: 14 });
+
+  it('sends the annotations as labels', async () => {
+    state.annotations = [annotation('a', 'Dam')];
+    render(<AnimationExport />);
+    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByLabelText('Include text annotations in GIF'));
+    await waitFor(() => expect(posts().some(([, init]) => String(init?.body).includes('"labels"'))).toBe(true));
+    const sent = posts().find(([, init]) => String(init?.body).includes('"labels"'))!;
+    expect(JSON.parse(String(sent[1]?.body)).labels).toEqual([{ text: 'Dam', lon: 3, lat: 1, color: '#ffcc00', font_size: 14 }]);
+  });
+  it('names an annotation longer than 80 characters and sends nothing', async () => {
+    state.annotations = [annotation('a', 'Dam'), annotation('b', 'Spillway ' + 'x'.repeat(91))];
+    render(<AnimationExport />);
+    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    const before = posts().length;
+    fireEvent.click(screen.getByLabelText('Include text annotations in GIF'));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe(`Annotation 2 (“Spillway ${'x'.repeat(31)}”): use 1–80 characters before exporting.`);
+    await act(async () => { await new Promise(r => setTimeout(r, 400)); });
+    expect((button() as HTMLButtonElement).disabled).toBe(true);
+    expect(posts().length).toBe(before);
+  });
+  it('counts characters as the server does, not UTF-16 units', async () => {
+    state.annotations = [annotation('a', '🌋'.repeat(80))];
+    render(<AnimationExport />);
+    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByLabelText('Include text annotations in GIF'));
+    await waitFor(() => expect(posts().some(([, init]) => String(init?.body).includes('"labels"'))).toBe(true));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('refuses more than 20 annotations and sends nothing', async () => {
+    state.annotations = Array.from({ length: 21 }, (_, i) => annotation(String(i), `Label ${i}`));
+    render(<AnimationExport />);
+    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    const before = posts().length;
+    fireEvent.click(screen.getByLabelText('Include text annotations in GIF'));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('Text annotations: 21 labels; at most 20 can be exported. Hide or remove extra labels.');
+    await act(async () => { await new Promise(r => setTimeout(r, 400)); });
+    expect(posts().length).toBe(before);
   });
 });
