@@ -394,7 +394,6 @@ def test_mask_fields_are_documented_like_the_chart_options():
         assert field.description == PARAMS[name]["description"]
 
 
-
 @pytest.mark.parametrize("storage", ["md", "cog"])
 @pytest.mark.parametrize("support", ["common", "per_date"])
 def test_external_mask_pixel_curves_match_summary_support(case, storage, support):
