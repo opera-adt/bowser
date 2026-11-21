@@ -23,7 +23,8 @@ the measurements before rendering. Reference offsets use the existing native
 export policy; quality masks do not redefine the reference sample. Masks use the same strict preparation and saved-epoch handling as GeoTIFF
 export; GIF export does not impose a separate mask-selection policy. On saved
 pyramids, the requested quality layers must also exist on that display grid.
-COG display windows use the native exporter’s nearest-neighbor mask alignment.
+Uploaded and configured masks keep exactly the pixels the map keeps, including at
+crop edges (see the last section).
 
 Uploaded and configured primary GeoTIFF masks are supported, with bounded
 reads and strict error handling as described below. Rewrapped and complex-valued
@@ -205,13 +206,20 @@ credentials, PNG bytes and feature properties are not embedded in GIF metadata.
 Attribution longer than 280 characters is refused rather than silently truncated.
 Leaflet reuses only visible loaded tiles (at most 128), fetching them with browser
 CORS restrictions; inaccessible/provider-restricted tiles fail visibly. MapLibre
-captures its already rendered background. There is no server-side tile crawler,
+captures its already rendered background; a capture in which nothing was drawn
+(for example, every tile failed because its provider does not allow cross-origin
+use) is refused with the same message as a failed Leaflet tile, rather than
+exported as white with the provider's credit. There is no server-side tile crawler,
 remote URL fetching or new satellite download. Tilted terrain, wrapping views and
 split-screen background composition are rejected explicitly.
 
-**Include text annotations** adds up to 20 labels, at their WGS84 positions, with
-stored text, color and font size. Labels are clipped to the raster extent and do
-not become data or masks. Their font uses Matplotlib's existing bundled DejaVuSans;
+**Include text annotations** adds up to 20 labels of 1–80 characters (Unicode code
+points, as the server counts them), at their WGS84 positions, with stored text and font size. The page names an
+annotation that is too long, or says how many there are, before sending anything.
+Each label takes the nearest color of the GIF's shared palette, with a contrasting
+halo (white around dark colors, black around light ones).
+Labels are clipped to the raster extent and do not become data or masks. Labels
+and the background attribution use Matplotlib's existing bundled DejaVuSans;
 no font package is installed. Vector outlines and synchronized native point
 histories remain separate optional controls and can be combined with backgrounds.
 
@@ -220,7 +228,8 @@ use the same source-specific conventions as native exports: configured GeoTIFF
 mask flags must be finite, nonzero and meet the threshold; uploaded GeoTIFF masks
 use >0.5, and GeoZarr uploaded masks use >0. Measurement zeros remain valid.
 External masks count toward read budgets, and missing/unreadable masks reject
-rather than falling back to unmasked imagery. Aligned masks are read in bounded windows. A different mask grid reuses the
+rather than falling back to unmasked imagery; the page's plan check already
+refuses an uploaded or configured mask file that no longer exists. Aligned masks are read in bounded windows. A different mask grid reuses the
 map's nearest-neighbor mask warp on the full selected saved grid before cropping;
 this preserves exact map membership at crop edges. That two-dimensional mask
 warp must fit the configured cache budget or the export is refused. Source

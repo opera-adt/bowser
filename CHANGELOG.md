@@ -20,6 +20,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own (only the root's `multiscales` layout describes them), taking each such level's grid
   from its `x`/`y` pixel centres, as the servers do. It used to fail with "Cannot read
   properties of undefined" and fall back to server tiles.
+- Raster GIF export: the page counts a text annotation's length in Unicode code points, as
+  the server does, instead of UTF-16 units, so it no longer refuses a valid label of emoji or
+  other characters outside the Basic Multilingual Plane. A MapLibre background in which nothing was drawn (every tile from a
+  provider that forbids cross-origin use) is refused with the same message as a failed
+  Leaflet tile. See [docs/raster-animation.md](docs/raster-animation.md).
 
 ## [0.8.0] - 2026-11-23
 
