@@ -14,6 +14,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from S3 unchanged, with the access it already uses for tiles, so S3 cubes draw on the GPU
   too, the bucket needs no CORS rule, and private buckets work.
 
+### Changed
+
+- Area pixel controls are compact: **Pixels** and **Area pixels** sit on the row of
+  area chips next to **Band**, with their hints in tooltips, and the area, layer and
+  **Limit** controls appear only while a pixel preview is on. The preview note says in
+  plain words which pixels are drawn and how many are missing because they are masked
+  on the reference date. With **Same pixels at every date** and any quality, uploaded
+  or configured mask on, the chart and the Stats tab say that the masks keep only the
+  pixels valid on every date. The Stats tab names the area-pixel choice under its
+  table, and for Automatic which pixels the answers used.
+
 ### Fixed
 
 - The GPU renderer opens pyramids whose derived levels carry no spatial attributes of their
