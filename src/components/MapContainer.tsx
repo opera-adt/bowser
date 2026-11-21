@@ -1,4 +1,3 @@
-import { registerAnimationContext, captureLeafletContext } from '../map/animationContext';
 import { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { MapContainer as LeafletMapContainer, TileLayer, WMSTileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
@@ -6,6 +5,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useApi } from '../hooks/useApi';
 import { useRasterTileUrl } from '../map/useRasterTileUrl';
+import { captureLeafletContext, registerAnimationContext } from '../map/animationContext';
 import { layerLeafletBounds } from '../map/leafletBounds';
 import { MapLeftToolbar, MapTopRightToolbar, type MapFeature } from './MapToolbars';
 
@@ -129,7 +129,6 @@ export function MapViewController() {
     const b = map.getBounds();
     setViewBounds(roundedBounds(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()));
   }, [map]);
-
 
   // The Assistant's map tools (src/map/navigator.ts); zoom levels converted to MapLibre's.
   useEffect(() => {
@@ -603,9 +602,14 @@ function OverlayLayers() {
   );
 }
 
+/** Lets the GIF export capture this map's loaded background tiles. */
 function AnimationContextBridge() {
-  const map=useMap(); const { state }=useAppContext();
-  useEffect(() => registerAnimationContext(signal => captureLeafletContext(map,state.splitScreen,signal)), [map,state.splitScreen]);
+  const map = useMap();
+  const { state } = useAppContext();
+  useEffect(
+    () => registerAnimationContext(signal => captureLeafletContext(map, state.splitScreen, signal)),
+    [map, state.splitScreen],
+  );
   return null;
 }
 

@@ -18,7 +18,8 @@ afterEach(()=>vi.restoreAllMocks());
 describe('read-only animation background capture',()=>{
   it('limits image size, strips attribution markup and restores every visibility',async()=>{
     const {map,emit}=fake();const drawImage=vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>({drawImage,getImageData:()=>({data:new Uint8ClampedArray([0,0,0,255])})}) as never);
+    const getImageData=()=>({data:new Uint8ClampedArray([0,0,0,0,10,20,30,255])});
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>({drawImage,getImageData}) as never);
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockImplementation(function(this:HTMLCanvasElement){
       expect(this.width).toBe(1024);expect(this.height).toBe(512);return 'data:image/png;base64,fixture';
     });
@@ -29,13 +30,14 @@ describe('read-only animation background capture',()=>{
     expect(drawImage).toHaveBeenCalledOnce();
     expect(map.setLayoutProperty.mock.calls.slice(-2)).toEqual([['data-1','visibility','visible'],['overlay-labels','visibility','none']]);
   });
-  it('refuses a transparent failed capture and restores map layers', async () => {
+  it('refuses a background that drew nothing, as Leaflet does for a failed tile, and restores layers',async()=>{
     const {map,emit}=fake();
-    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>({
-      drawImage:vi.fn(),getImageData:()=>({data:new Uint8ClampedArray([0,0,0,0])}),
-    }) as never);
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>({drawImage:vi.fn(),
+      getImageData:()=>({data:new Uint8ClampedArray(4*16)})}) as never);
+    vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockImplementation(()=>'data:image/png;base64,fixture');
     const promise=captureLibreContext(map as unknown as Map,false,new AbortController().signal);
-    emit();await expect(promise).rejects.toThrow(/provider|capture/i);
+    emit();
+    await expect(promise).rejects.toThrow('Background export failed because a tile is unavailable or its provider disallows export.');
     expect(map.setLayoutProperty.mock.calls.slice(-2)).toEqual([['data-1','visibility','visible'],['overlay-labels','visibility','none']]);
   });
   it('rejects loading, tilted and split maps before changing visibility',async()=>{
