@@ -1,7 +1,7 @@
 import PolygonSupportControl from './PolygonSupportControl';
 import PolygonPixelControls from './PolygonPixelControls';
 import { usePolygonPixelPreview } from '../hooks/usePolygonPixelPreview';
-import { pixelPreviewDatasets } from '../utils/polygonPixelPreview';
+import { pixelPreviewDatasets, pixelsWithoutValueAt } from '../utils/polygonPixelPreview';
 import { chartMaskOptions } from '../utils/chartMasks';
 import { useUploadedChartMaskSupport } from '../hooks/useUploadedChartMaskSupport';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -27,7 +27,7 @@ import { displayUnit } from '../utils/units';
 import { saveFile } from '../utils/saveFile';
 import { activeRefTime, refDateLabel, refDateMarker, relativeChartData, relativeTo } from '../utils/refDate';
 import ChartAreaButton from './ChartAreaButton';
-import { AREA_BAND_LABELS, areaChartDatasets, areaStatsKey, type AreaBand } from '../utils/polygonSeries';
+import { AREA_BAND_LABELS, AREA_SUPPORT_LABELS, areaChartDatasets, areaStatsKey, type AreaBand } from '../utils/polygonSeries';
 import { useAreaReference } from '../hooks/useAreaReference';
 import { useAreaStatsFetch } from '../hooks/useAreaStatsFetch';
 import { REQUEST_GAP_MS, useSpacedEffect } from '../hooks/useSpacedEffect';
@@ -718,25 +718,43 @@ export default function TimeSeriesChart({ windowId }: { windowId: string }) {
     return !r || !!r.pending || (!!r.data && areaReference(ds) === undefined);
   }));
 
+  // ── Pixel preview lines (drawn under the areas) and what the note above the chart says about them ──
   const dateStart = state.dateRangeStart ? new Date(state.dateRangeStart).getTime() : -Infinity;
   const dateEnd   = state.dateRangeEnd   ? new Date(state.dateRangeEnd).getTime()   : Infinity;
   const inRange = (x: string) => { const t = new Date(x).getTime(); return t >= dateStart && t <= dateEnd; };
-
-  const pixelDatasets = (() => {
+  // null until the lines can be drawn (no preview, its reference still loading, or other dates).
+  const pixelLines = (() => {
     const selection = pixels.selection;
     const result = pixels.data;
-    if (!selection || !result) return [];
+    if (!selection || !result) return null;
     const area = visibleAreas.find(a => a.id === selection.areaId);
     const reference = areaReference(selection.dataset);
-    if (!area || reference === undefined) return [];
+    if (!area || reference === undefined) return null;
     const summary = areaResults[areaStatsKey(selection.dataset, area.id)]?.data;
-    if (!summary || JSON.stringify(summary.labels) !== JSON.stringify(result.labels)) return [];
+    if (!summary || JSON.stringify(summary.labels) !== JSON.stringify(result.labels)) return null;
     const unit = displayUnit(state.datasetInfo[selection.dataset]?.unit, state.units);
     return pixelPreviewDatasets({ result, name: area.name, color: dsColorOverrides[selection.dataset] ?? area.color,
       factor: unit.factor, unit: unit.label, yAxisID: `y${activeChartDs.indexOf(selection.dataset)}`,
       reference, toX: toIsoDate, inRange,
       refIndex: selection.dataset in refX ? refIndexOf(result, refX[selection.dataset]) : null,
     }).map(d => ({ ...d, _series: { kind: 'area', id: area.id, name: area.name, layer: selection.dataset, role: 'sample' } as SeriesTag }));
+  })();
+  const pixelNote = (() => {
+    const result = pixels.data, selection = pixels.selection;
+    if (!result || !selection || !pixelLines) return null;
+    const { plotted_pixels: plotted, eligible_pixels: eligible, sampled } = result.pixel_curves;
+    const support = result.support === 'common' || result.support === 'per_date' ? AREA_SUPPORT_LABELS[result.support].toLowerCase() : null;
+    let text = `${sampled ? `Sample of ${plotted} of ${eligible}` : `All ${plotted}`} pixels${support ? ` (${support})` : ''}.`;
+    const drawn = pixelLines.length;
+    if (drawn < plotted) {
+      const refIndex = selection.dataset in refX ? refIndexOf(result, refX[selection.dataset]) : null;
+      const masked = refIndex !== null && refIndex >= 0
+        ? pixelsWithoutValueAt(result, areaReference(selection.dataset) ?? null, refIndex) : 0;
+      const reasons = [masked > 0 && `${masked} ${masked === 1 ? 'is' : 'are'} masked on the reference date`,
+        plotted - drawn - masked > 0 && `${plotted - drawn - masked} have no value in the shown dates`].filter(Boolean);
+      text += ` ${drawn} of ${plotted} drawn${reasons.length ? `: ${reasons.join('; ')}` : ''}.`;
+    }
+    return `${text} Gaps are masked dates. Separately unwrapped patches can be offset from each other.`;
   })();
 
   const headerContent = (
@@ -846,16 +864,15 @@ export default function TimeSeriesChart({ windowId }: { windowId: string }) {
               </select>
             </label>
           )}
+          {state.chartAreas.length > 0 && <PolygonSupportControl />}
+          <PolygonPixelControls areas={visibleAreas} layers={activeDatasetsForChart} selection={pixels.selection} onChange={pixels.setSelection} />
           {state.areaDrawing && <span className="chart-area-note">Draw the area on the map: click the first point to finish.</span>}
         </div>
       )}
-      {state.chartAreas.length > 0 && <PolygonSupportControl />}
-      <PolygonPixelControls areas={visibleAreas} layers={activeDatasetsForChart} selection={pixels.selection} onChange={pixels.setSelection} />
       {pixelLabelsMismatch && <p className="chart-area-error" role="alert">Pixel history dates do not match the area summary; no pixel preview is shown.</p>}
       {pixels.pending && <p className="chart-area-note" role="status">Loading pixel histories…</p>}
       {pixels.error && <p className="chart-area-error" role="alert">Pixel histories: {pixels.error} Area summaries are unchanged.</p>}
-      {pixels.data && <p className="chart-area-note">{pixelDatasets.length} curves drawn; {pixels.data.pixel_curves.plotted_pixels} of {pixels.data.pixel_curves.eligible_pixels} eligible pixels selected
-        {pixels.data.pixel_curves.sampled ? ' (sample)' : ''}; {pixels.data.support === 'common' ? 'same pixels across dates' : 'available pixels on each date'}. Some selected curves may be hidden if their reference date is missing. Gaps remain missing; separate unwrapped regions may not share a valid displacement reference.</p>}
+      {pixelNote && <p className="chart-area-note">{pixelNote}</p>}
       {areaErrors.length > 0 && (
         <div className="chart-area-error" role="alert">{areaErrors.join(' · ')}</div>
       )}
@@ -908,7 +925,6 @@ export default function TimeSeriesChart({ windowId }: { windowId: string }) {
       }).map(d => ({ ...d, _series: { kind: 'area', id: area.id, name: area.name, layer: dsName, role: areaRole(d) } as SeriesTag }) as Record<string, unknown>);
     });
   });
-
 
   const hasAreaData = areaDatasets.some(d => (d.data as unknown[]).length > 0);
 
@@ -1086,7 +1102,7 @@ export default function TimeSeriesChart({ windowId }: { windowId: string }) {
     });
   });
 
-  const formattedChartData = { labels: isoLabels, datasets: [...pixelDatasets, ...datasetList, ...areaDatasets] };
+  const formattedChartData = { labels: isoLabels, datasets: [...(pixelLines ?? []), ...datasetList, ...areaDatasets] };
   const minDate = allIsoLabels[0] ?? '';
   const maxDate = allIsoLabels[allIsoLabels.length - 1] ?? '';
   const sliderStart = state.dateRangeStart ?? minDate;

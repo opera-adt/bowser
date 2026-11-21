@@ -52,6 +52,11 @@ export function pixelPreviewDatasets(o: AreaSeriesOptions & { result: PixelPrevi
     return [{ label: `${o.name} pixel [${c.row}, ${c.col}]`, _pixelCurve: true,
       _unit: o.unit, _note: `Native pixel [${c.row}, ${c.col}]; polygon support, not measurement uncertainty`,
       yAxisID: o.yAxisID, data, borderColor: withOpacity(o.color, 0.2), backgroundColor: 'transparent',
-      borderWidth: 1, pointRadius: 0, pointHoverRadius: 3, tension: 0, spanGaps: false, fill: false, order: 2 }];
+      borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, tension: 0, spanGaps: false, fill: false, order: 2 }];
   });
+}
+
+/** How many curves have no value at ``index`` after the spatial reference: masked on that date. */
+export function pixelsWithoutValueAt(result: PixelPreview, reference: number[] | null, index: number): number {
+  return result.pixel_curves.curves.filter(c => referencedValues(c.values, reference, null)[index] === null).length;
 }

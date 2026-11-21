@@ -2474,6 +2474,30 @@ img.huechange { filter: hue-rotate(120deg); }
   font-size: 1em;
 }
 
+/* The masks note under Area pixels takes a line of its own, after the row's controls. */
+.chart-area-support-note {
+  flex-basis: 100%;
+  order: 1;
+}
+
+/* Area pixels and Pixels follow Band on the same row. */
+.chart-area-band + .chart-area-band {
+  margin-left: 0;
+}
+
+.chart-area-band input[type='number'] {
+  width: 48px;
+  height: 22px;
+  box-sizing: border-box;
+  background: var(--sb-surface2);
+  border: 1px solid var(--sb-border);
+  border-radius: 4px;
+  color: var(--sb-text);
+  padding: 1px 4px;
+  font-size: 1em;
+  text-align: right;
+}
+
 .chart-area-error {
   margin-bottom: 4px;
   font-size: 0.75em;

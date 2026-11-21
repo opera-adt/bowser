@@ -89,7 +89,7 @@ export default function StatsTab() {
 
   return (
     <div className="sidebar-section">
-      {areas.length > 0 && <PolygonSupportControl />}
+      {areas.length > 0 && <div className="chart-sliders"><PolygonSupportControl /></div>}
       <SectionHeader label="Zonal stats" />
       {areas.length === 0 ? (
         <div className="row-label" style={{ fontSize: '0.76em', lineHeight: 1.45 }}>
