@@ -157,3 +157,34 @@ def test_context_labels_and_native_point_histories_work_together():
         assert metadata["point_histories"][0]["values"] == [9, 25]
         assert metadata["text_labels"][0]["text"] == "Known area"
         assert metadata["plot"] is not None
+
+
+def test_attribution_draws_an_em_dash_not_a_missing_glyph_box():
+    ds = source()
+    target = SimpleNamespace(mode="md", dataset=ds, levels=[])
+    spec = {"png": png(), "bounds": [0, 0, 4, 4], "attribution": "—"}
+    request = AnimationRequest(
+        variable="d",
+        start_index=0,
+        end_index=1,
+        vmin=0,
+        vmax=31,
+        width=320,
+        bounds=[0, 0, 0.00003593, 0.00003593],
+        include_context=True,
+        background=spec,
+    )
+
+    def prepare(index, _masks, plan):
+        return plan.dataset.d.isel(time=index).copy(), "unused"
+
+    data, _ = render(request, target, prepare)
+    with Image.open(BytesIO(data)) as gif:
+        rgb = np.asarray(gif.convert("RGB"))
+    # The attribution's band below the color-limit text; its ink is black.
+    ink = np.all(rgb[320 + 42 :] == 0, axis=2)
+    rows, cols = np.nonzero(ink)
+    assert rows.size
+    # A dash is one short stroke; a missing-glyph box has tall sides.
+    assert rows.max() - rows.min() <= 2
+    assert cols.max() - cols.min() >= 5

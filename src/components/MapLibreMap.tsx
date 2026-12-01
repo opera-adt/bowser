@@ -330,7 +330,7 @@ export default function MapLibreMap({ toolbarsVisible = true, onToggleToolbars =
   }, [ready]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const map=mapRef.current;
+    const map = mapRef.current;
     if (!ready || !map) return;
     return registerAnimationContext(signal => captureLibreContext(map, getState().splitScreen, signal));
   }, [ready, getState]);
