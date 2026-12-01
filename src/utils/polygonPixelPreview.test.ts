@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkedPixelPreview, pixelPreviewDatasets, type PixelPreview } from './polygonPixelPreview';
+import { areaRows, referencedValues } from './areaStats';
 
 const labels = ['2026-01-01', '2026-01-13', '2026-01-25'];
 export function preview(): PixelPreview {
@@ -59,4 +60,16 @@ describe('polygon pixel display', () => {
 it('requires preview support to match an explicitly selected summary support', () => {
   expect(checkedPixelPreview(preview(), { curve_mode: 'sample', sample_count: 50, support: 'per_date' }).support).toBe('per_date');
   expect(() => checkedPixelPreview(preview(), { curve_mode: 'sample', sample_count: 50, support: 'common' })).toThrow();
+});
+
+it('puts pixel lines on the same baseline as the area lines (one shared calculation)', () => {
+  // A pixel whose history equals the area median must draw exactly on the median line.
+  const result = preview();
+  result.pixel_curves.curves[0].values = result.statistics.map(r => r.median);
+  for (const [reference, refIndex] of [[null, null], [[0, 1, 2], null], [[0, 1, 2], 1], [[0, NaN, 2], 0], [null, 2]] as const) {
+    const median = areaRows(result, reference as number[] | null, refIndex).map(r => r.median);
+    const line = pixelPreviewDatasets({ ...base(), result, reference: reference as number[] | null, refIndex })[0];
+    expect((line.data as { y: number | null }[]).map(p => p.y)).toEqual(median);
+  }
+  expect(referencedValues([1, null, 3], [1, 1, NaN], 0)).toEqual([0, null, null]);
 });
