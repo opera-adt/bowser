@@ -21,6 +21,11 @@ export { AREA_PERCENTILES };
 export type AreaBand = 'std' | 'pct';
 export const AREA_BAND_LABELS: Record<AreaBand, string> = { std: 'mean ± 1 std', pct: 'p10–p90' };
 
+/** The Area pixels choice (AppState.areaSupport), as the chart and Stats tab name it. */
+export const AREA_SUPPORT_LABELS = {
+  auto: 'Automatic', common: 'Same pixels at every date', per_date: 'Available pixels on each date',
+} as const;
+
 const BAND_KEY = 'bowser-area-band';
 
 /** The band this viewer chose last (per browser), mean ± 1 std until then. */

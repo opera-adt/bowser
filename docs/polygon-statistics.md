@@ -56,8 +56,9 @@ normalize a reversed axis; its reported grid describes that normalization.
 Selection uses the same native centers, polygon parts/holes and explicit quality
 masks as the summaries. With `common` support, candidates must be valid at every
 epoch. With `per_date`, candidates are the union of pixels valid on at least one
-epoch, retaining gaps on other dates. The preview does not establish connected-
-component compatibility; the existing warning still applies.
+epoch, retaining gaps on other dates. The preview does not check whether pixels
+lie in the same unwrapped patch (connected component); the existing warning
+still applies.
 
 Sample mode selects without replacement using the fixed seed from the eligible
 row-major native pixels. It is a reproducible visualization preview for the same
@@ -84,7 +85,10 @@ every date without quality masks, or each date's available pixels when any
 quality mask is active. It is the default.
 
 Choose **Same pixels at every date** for a comparable footprint through time;
-missing observations or masks at any date can reduce coverage. Choose
+missing observations or masks at any date can reduce coverage. With a quality,
+uploaded or configured mask on, the chart and the Stats tab then say that the masks
+are applied to the pixels valid on every date. Under its table the Stats tab also
+names the current choice (and, for Automatic, which pixels the answers used). Choose
 **Available pixels on each date** to retain more observations; changing spatial
 membership can itself change the apparent history. Neither option interpolates
 missing measurements or changes the stored data. Explicit choices also apply to
@@ -180,7 +184,9 @@ sample size is adjustable from 1 to 500. Choose one of the window's visible
 areas and plotted layers; only one preview is active per window. **All (bounded)**
 requests every eligible pixel, subject to 500 curves and 100,000 values. Oversized
 requests show a warning; choose a smaller explicit sample. Nothing is silently
-truncated. Turning the control off removes only the preview.
+truncated. Turning the control off removes only the preview. **Pixels**, **Area
+pixels** and **Band** sit on the row of area chips; the area, layer and **Limit**
+controls appear only while the preview is on.
 
 The thin lines are individual pixels, not additional summary estimates or an
 uncertainty band. The median, mean, spatial spread and numeric Assistant summary
@@ -196,10 +202,14 @@ Lines do not bridge missing dates. Masks, geometry and source revisions trigger
 new requests and clear old curves immediately. Invalid, outdated or unsupported
 responses show an error while preserving the area summaries.
 
-The selection count reports eligible and selected pixels, not measurement
-accuracy. Common support requires validity throughout the record; named quality
-masks use per-date support, retaining gaps. Component compatibility remains
-unverified. Uploaded/configured polygon-mask limitations above still apply.
+The note under the controls says how many pixels were selected and how many
+are drawn; a pixel masked on the chosen reference date has no value to start
+from and is not drawn ("32 of 50 drawn: 18 are masked on the reference date").
+The counts are not measurement accuracy. Common support requires validity
+throughout the record; named quality masks use per-date support, retaining gaps.
+Pixels in separately unwrapped patches can be offset from each other. Pixel lines
+are not listed in the chart's tooltip, which shows the area and point values.
+Uploaded/configured polygon-mask limitations above still apply.
 A bounded preview is not a claim that disconnected motion is comparable or that
 any apparent displacement is real ground motion.
 
