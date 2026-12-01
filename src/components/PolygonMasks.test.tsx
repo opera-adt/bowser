@@ -307,11 +307,15 @@ describe('explicit polygon pixel support', () => {
     await waitFor(() => expect(medians()).toEqual([0, 5, 10]));
     expect(screen.getAllByRole('combobox', { name: 'Area pixel support' })).toHaveLength(2);
     expect(screen.getAllByRole('combobox', { name: 'Area pixel support' }).every(e => (e as HTMLSelectElement).value === 'auto')).toBe(true);
+    expect(screen.queryByText(/Masks are applied to the pixels valid on every date/)).toBeNull();
     fireEvent.change(screen.getAllByRole('combobox', { name: 'Area pixel support' })[0], { target: { value: 'common' } });
     await waitFor(() => expect(current.areaStats['displacement::area']?.data?.support).toBe('common'));
     expect(screen.getAllByRole('combobox', { name: 'Area pixel support' }).every(e => (e as HTMLSelectElement).value === 'common')).toBe(true);
     expect(posted).toHaveLength(2);
     expect(posted[1].body).toMatchObject({ support: 'common', custom_mask_path: 'session-mask.tif', layer_masks: [{ dataset: 'quality', threshold: 0.5, mode: 'min' }] });
+    // Explicit common support with the masks on is said so: masks then keep pixels valid on every date.
+    // In both places the choice is made (chart and Stats).
+    await waitFor(() => expect(screen.getAllByText(/Masks are applied to the pixels valid on every date/)).toHaveLength(2));
     const revision = current.areaStatsRevision;
     change({ type: 'SET_AREA_SUPPORT', payload: 'common' });
     expect(current.areaStatsRevision).toBe(revision);

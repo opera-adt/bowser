@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch, useAppFields } from '../../context/AppContext';
 import { useAreaReference } from '../../hooks/useAreaReference';
 import { useAreaStatsFetch } from '../../hooks/useAreaStatsFetch';
-import { areaStatsKey } from '../../utils/polygonSeries';
+import { AREA_SUPPORT_LABELS, areaStatsKey } from '../../utils/polygonSeries';
 import { chartDatasets } from '../../utils/zonalStats';
 import { areaRows, geometryBounds, refIndexOf, medianTrend, recordAverage, statsCsv, toIsoDate, type AreaRow, type StatsTableRow } from '../../utils/areaStats';
 import { activeRefTime } from '../../utils/refDate';
@@ -22,7 +22,7 @@ const SORTS: [SortKey, string][] = [['order', 'Added'], ['name', 'Name'], ['mean
  * and any chosen reference date taken off, in the display units.
  */
 export default function StatsTab() {
-  const state = useAppFields('areaStats', 'chartAreas', 'chartWindows', 'currentDataset', 'currentTimeIndex', 'dataMode', 'datasetInfo', 'refTimeIndex', 'units');
+  const state = useAppFields('areaStats', 'areaSupport', 'chartAreas', 'chartWindows', 'currentDataset', 'currentTimeIndex', 'dataMode', 'datasetInfo', 'refTimeIndex', 'units');
   const dispatch = useAppDispatch();
   const [whole, setWhole] = useState(false);
   const [sort, setSort] = useState<SortKey>('order');
@@ -74,6 +74,11 @@ export default function StatsTab() {
 
   const pending = ds ? areas.filter(a => state.areaStats[areaStatsKey(ds, a.id)]?.pending).length : 0;
   const when = whole ? 'all dates (average)' : (sorted.find(r => r.stats)?.stats?.label ?? '');
+  // The chart's Area pixels choice; for Automatic, what the answers used.
+  const used = table.find(r => r.entry?.data?.support)?.entry?.data?.support;
+  const support = state.areaSupport === 'common' || state.areaSupport === 'per_date'
+    ? AREA_SUPPORT_LABELS[state.areaSupport]
+    : `${AREA_SUPPORT_LABELS.auto}${used ? ` (${AREA_SUPPORT_LABELS[used].toLowerCase()})` : ''}`;
   const fmt = (v: number | null | undefined, k = shown.factor) =>
     (v === null || v === undefined || !Number.isFinite(v) ? '–' : (v * k).toPrecision(3));
 
@@ -89,7 +94,7 @@ export default function StatsTab() {
 
   return (
     <div className="sidebar-section">
-      {areas.length > 0 && <PolygonSupportControl />}
+      {areas.length > 0 && <div className="chart-sliders"><PolygonSupportControl /></div>}
       <SectionHeader label="Zonal stats" />
       {areas.length === 0 ? (
         <div className="row-label" style={{ fontSize: '0.76em', lineHeight: 1.45 }}>
@@ -171,6 +176,7 @@ export default function StatsTab() {
           </div>
           <div className="row-label" style={{ fontSize: '0.7em' }}>
             Values in {shown.label || 'data units'}; trend of the median in {rateUnit}/yr. Std, p10 and p90 are across the pixels.
+            {' '}Area pixels: {support}.
           </div>
         </>
       )}

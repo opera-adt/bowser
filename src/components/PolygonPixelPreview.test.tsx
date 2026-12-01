@@ -138,6 +138,27 @@ describe('polygon pixel controls', () => {
     await waitFor(() => expect(values()).toEqual([[0, 4]]));
     expect(requests()).toHaveLength(1);
   });
+  it('is one compact Pixels select when off, with labelled area and limit controls when on', async () => {
+    await show();
+    const pixelsSelect = screen.getByLabelText('Polygon pixel histories');
+    expect(pixelsSelect.closest('label')?.textContent).toMatch(/^Pixels/);
+    expect(screen.queryByLabelText('Pixel history area')).toBeNull();
+    expect(screen.queryByLabelText('Pixel sample size')).toBeNull();
+    expect(screen.queryByText(/Up to 500 curves|Applies to all area charts/)).toBeNull();
+    choose('sample');
+    expect(screen.getByLabelText('Pixel history area').closest('label')?.textContent).toMatch(/^Area/);
+    expect(screen.getByLabelText('Pixel sample size').closest('label')?.textContent).toMatch(/^Limit/);
+  });
+  it('says in plain words what is drawn and why lines masked on the reference date are missing', async () => {
+    await show(); choose('sample');
+    await waitFor(() => expect(pixels()).toHaveLength(2));
+    const note = () => screen.getByText(/^Sample of|^All /, { selector: 'p' }).textContent ?? '';
+    expect(note()).toContain('All 2 pixels (available pixels on each date).');
+    expect(note()).not.toMatch(/per_date|component compatibility|eligible/);
+    change({ type: 'SET_REF_TIME_INDEX', payload: { dataset: 'displacement', index: 1 } });
+    await waitFor(() => expect(pixels()).toHaveLength(1));
+    expect(note()).toContain('1 of 2 drawn: 1 is masked on the reference date.');
+  });
   it('reports an older server without pretending the summary is a pixel history', async () => {
     answerPreview = async body => new Response(JSON.stringify({ ...payload(body), pixel_curves: undefined }));
     await show(); choose('sample');

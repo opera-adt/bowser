@@ -62,6 +62,14 @@ const value = (name: string, stat: string) =>
   within(row(name)).getByText(stat, { selector: 'dt' }).nextElementSibling!.textContent;
 
 describe('Stats tab', () => {
+  it('names the Area pixels choice under the table, and for Automatic what the answers used', () => {
+    renderTab(noRef);
+    expect(screen.getByText(/Area pixels: Automatic\./)).toBeTruthy();
+    act(() => dispatchRef({ type: 'SET_AREA_STATS', payload: { 'displacement::a1': { data: { ...DAM, support: 'per_date' } } } }));
+    expect(screen.getByText(/Area pixels: Automatic \(available pixels on each date\)/)).toBeTruthy();
+    act(() => dispatchRef({ type: 'SET_AREA_SUPPORT', payload: 'common' }));
+    expect(screen.getByText(/Area pixels: Same pixels at every date\./)).toBeTruthy();
+  });
   it('lists each area with its colour, source layer, pixels and statistics on the map date', () => {
     renderTab([...noRef, { type: 'SET_TIME_INDEX', payload: 1 }]);
     expect(screen.getAllByRole('listitem').map(r => r.getAttribute('aria-label'))).toEqual(['Dam area', 'North shore']);
