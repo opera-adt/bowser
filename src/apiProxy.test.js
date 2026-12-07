@@ -1,5 +1,4 @@
 // @vitest-environment node
-/* eslint-env node */
 /** Exercise the real development proxy with local HTTP servers. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';

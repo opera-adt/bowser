@@ -54,7 +54,7 @@ function Harness() {
     dispatch({ type: 'TOGGLE_CHART' });
     dispatch({ type: 'ADD_LAYER_MASK', payload: { id: 'q', dataset: 'quality', threshold: .5, mode: 'min' } });
     dispatch({ type: 'ADD_CHART_AREAS', payload: [{ id: 'area', name: 'Region', geometry }] });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);  
   return current.chartWindows[0] ? <TimeSeriesChart windowId={current.chartWindows[0].id} /> : null;
 }
 const pixels = () => drawn.data?.datasets.filter(d => d._pixelCurve) ?? [];
