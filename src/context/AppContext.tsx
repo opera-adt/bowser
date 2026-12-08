@@ -222,7 +222,14 @@ function appReducer(state: AppState, action: AppAction | LegacyAppAction): AppSt
     // Drawing an area opens the Draw tools (they start in polygon mode) and closes them after.
     case 'SET_AREA_DRAWING':
       return action.payload
-        ? { ...state, areaDrawing: true, drawingEnabled: true, areaOpenedTools: state.areaDrawing ? state.areaOpenedTools : !state.drawingEnabled }
+        ? {
+            ...state,
+            annotationMode: false,
+            ...(state.annotationMode ? { overlayMessage: 'Annotation mode off.' } : {}),
+            areaDrawing: true,
+            drawingEnabled: true,
+            areaOpenedTools: state.areaDrawing ? state.areaOpenedTools : !state.drawingEnabled,
+          }
         : { ...state, ...stopAreaDrawing(state) };
 
     case 'UPDATE_TIME_SERIES_POINT':
@@ -402,7 +409,14 @@ function appReducer(state: AppState, action: AppAction | LegacyAppAction): AppSt
       return { ...state, fitSettings: { ...state.fitSettings, ...action.payload } };
     case 'SET_DRAWING_ENABLED':
       // Closing the Draw tools also gives up waiting for an area.
-      return { ...state, drawingEnabled: action.payload, areaDrawing: action.payload && state.areaDrawing, areaOpenedTools: false };
+      return {
+        ...state,
+        drawingEnabled: action.payload,
+        annotationMode: action.payload ? false : state.annotationMode,
+        ...(action.payload && state.annotationMode ? { overlayMessage: 'Annotation mode off.' } : {}),
+        areaDrawing: action.payload && state.areaDrawing,
+        areaOpenedTools: false,
+      };
     case 'SET_DRAWINGS':
       return { ...state, overlays: withDrawings(state.overlays, action.payload) };
     case 'TOGGLE_BUFFER':
@@ -449,10 +463,31 @@ function appReducer(state: AppState, action: AppAction | LegacyAppAction): AppSt
       return { ...state, wrapPeriod: action.payload };
     case 'SET_COMPLEX_MODE':
       return { ...state, complexMode: action.payload };
-    case 'TOGGLE_POINT_PICKING':
-      return { ...state, pointPickingEnabled: !state.pointPickingEnabled };
-    case 'TOGGLE_ANNOTATION_MODE':
-      return { ...state, annotationMode: !state.annotationMode };
+    case 'TOGGLE_POINT_PICKING': {
+      if (state.annotationMode) {
+        return {
+          ...state,
+          annotationMode: false,
+          pointPickingEnabled: true,
+          overlayMessage: 'Annotation mode off; point picking on.',
+        };
+      }
+      return {
+        ...state,
+        pointPickingEnabled: !state.pointPickingEnabled,
+      };
+    }
+    case 'TOGGLE_ANNOTATION_MODE': {
+      const nextAnnotationMode = !state.annotationMode;
+      return {
+        ...state,
+        annotationMode: nextAnnotationMode,
+        overlayMessage: nextAnnotationMode
+          ? 'Annotation mode on: map clicks place labels.'
+          : 'Annotation mode off.',
+        ...(nextAnnotationMode ? { drawingEnabled: false, areaDrawing: false, areaOpenedTools: false } : {}),
+      };
+    }
     case 'TOGGLE_PIXEL_INSPECT':
       return { ...state, pixelInspectEnabled: !state.pixelInspectEnabled };
     case 'TOGGLE_SPLIT_SCREEN':
