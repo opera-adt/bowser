@@ -18,8 +18,22 @@ export function candidateRadius(state: Pick<AppState, 'refBufferEnabled' | 'refB
     : DEFAULT_CANDIDATE_RADIUS_M;
 }
 
-export function referenceCandidatesUrl(radiusM: number, n = DEFAULT_CANDIDATE_COUNT): string {
-  const params = withDataset(new URLSearchParams({ radius_m: String(radiusM), n: String(n) }));
+export type SearchBoundsLatLon = [south: number, west: number, north: number, east: number];
+
+export function referenceCandidatesUrl(
+  radiusM: number,
+  n = DEFAULT_CANDIDATE_COUNT,
+  bounds?: SearchBoundsLatLon | null,
+): string {
+  const entries: Record<string, string> = { radius_m: String(radiusM), n: String(n) };
+  if (bounds && bounds.length === 4) {
+    const [south, west, north, east] = bounds;
+    entries.south = String(south);
+    entries.west = String(west);
+    entries.north = String(north);
+    entries.east = String(east);
+  }
+  const params = withDataset(new URLSearchParams(entries));
   return `/reference_candidates?${params}`;
 }
 
@@ -47,8 +61,12 @@ export function busyLabel(status: CandidatesStatus | null): string {
 }
 
 /** Ask the server for candidates; throws with the server's message on failure. */
-export async function fetchReferenceCandidates(radiusM: number, n = DEFAULT_CANDIDATE_COUNT): Promise<RefCandidate[]> {
-  const res = await fetch(referenceCandidatesUrl(radiusM, n));
+export async function fetchReferenceCandidates(
+  radiusM: number,
+  n = DEFAULT_CANDIDATE_COUNT,
+  bounds?: SearchBoundsLatLon | null,
+): Promise<RefCandidate[]> {
+  const res = await fetch(referenceCandidatesUrl(radiusM, n, bounds));
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try { detail = (await res.json()).detail ?? detail; } catch { /* not JSON */ }
