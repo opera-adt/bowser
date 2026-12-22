@@ -14,7 +14,7 @@ function Page() {
   useEffect(() => {
     dispatch({ type: 'SET_DATASETS', payload: { displacement: layer } });
     dispatch({ type: 'SET_CURRENT_DATASET', payload: 'displacement' });
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);   
   return <DateBadge />;
 }
 

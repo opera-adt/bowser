@@ -29,7 +29,7 @@ export function useAreaStatsFetch(datasets: string[], areas: Array<Pick<ChartAre
       });
       if (missing.length) void fetchAreaStats(missing, [ds], fetchPolygonTimeSeries, dispatch, undefined, areaFetchOptions(getState(), uploadedMask.enabled));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [active, JSON.stringify(datasets), JSON.stringify(areas.map(a => [a.id, a.geometry])),
     state.areaStatsRevision, state.areaStats, fetchPolygonTimeSeries, dispatch, uploadedMask.ready, uploadedMask.enabled], REQUEST_GAP_MS);
   return uploadedMask.warning;

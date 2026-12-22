@@ -210,7 +210,7 @@ export function ProfileToolMap() {
       color: '#f0a500', fillColor: '#f0a500', fillOpacity: 0.12, weight: 1, dashArray: '4 3',
     }).addTo(map);
     return () => { poly.remove(); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [active, radius, map, ctx.data]);
 
   // Main map interaction

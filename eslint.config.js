@@ -36,4 +36,12 @@ export default defineConfig([
       ],
     },
   },
+  {
+    files: ['src/**/*.test.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.node,
+    },
+  },
 ])

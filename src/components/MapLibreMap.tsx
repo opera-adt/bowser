@@ -271,14 +271,14 @@ export default function MapLibreMap({ toolbarsVisible = true, onToggleToolbars =
     };
     map.on('pitchend', onPitchEnd);
     return () => { map.off('pitchend', onPitchEnd); };
-  }, [ready]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]);   
   // A DEM overlay switched to "Use for 3D terrain" replaces the global terrain where it has
   // data, and turns 3D terrain on.
   const terrainSource = terrainSourceFor(state.overlays, window.location.origin);
   const terrainDemId = terrainDem(state.overlays)?.id ?? null;
   useEffect(() => {
     if (terrainDemId && !terrainRef.current.enabled) setTerrainState(true, terrainRef.current.exaggeration);
-  }, [terrainDemId]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [terrainDemId]);   
   const terrainWasOn = useRef(false);
   useEffect(() => {
     const map = mapRef.current;
@@ -327,7 +327,7 @@ export default function MapLibreMap({ toolbarsVisible = true, onToggleToolbars =
         },
       },
     });
-  }, [ready]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]);   
 
   useEffect(() => {
     const map = mapRef.current;
