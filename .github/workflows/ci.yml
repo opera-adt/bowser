@@ -59,6 +59,22 @@ jobs:
         run: |
           pixi run -e all pytest
 
+  vitest:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install packages
+        run: npm ci
+      - name: Test
+        run: npx vitest run
+
   dockerize:
     name: Build Docker image and push to GHCR
     runs-on: ubuntu-latest
