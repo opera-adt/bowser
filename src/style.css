@@ -1583,17 +1583,20 @@ img.huechange { filter: hue-rotate(120deg); }
 }
 
 .file-drop-message {
-  position: absolute;
-  bottom: 44px;
+  position: fixed;
+  top: 56px;
   left: 50%;
-  z-index: 2000;
-  max-width: 70%;
-  padding: 7px 14px;
+  z-index: 5000;
+  max-width: min(70vw, 540px);
+  padding: 9px 16px;
   background: var(--sb-surface);
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 45%, var(--sb-border, rgba(255, 255, 255, 0.16)));
   border-radius: var(--radius-md);
   color: var(--sb-text);
-  font-size: 0.82em;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  font-size: 0.86em;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
   transform: translateX(-50%);
 }
 
