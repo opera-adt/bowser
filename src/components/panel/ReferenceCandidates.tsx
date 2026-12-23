@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppDispatch, useAppFields, useGetAppState } from '../../context/AppContext';
 import { useApi } from '../../hooks/useApi';
+import { getViewBounds, useViewBounds } from '../../map/viewBounds';
 import type { RefCandidate } from '../../types';
 import {
   DEFAULT_CANDIDATE_COUNT, busyLabel, candidateRadius, chooseCandidate, distanceM, fetchCandidatesStatus,
@@ -25,6 +26,8 @@ export default function ReferenceCandidates() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prep, setPrep] = useState<CandidatesStatus | null>(null);
+  const [restrictToView, setRestrictToView] = useState(true);
+  const viewBounds = useViewBounds();
   const candidates = state.refCandidates ?? [];
   const radius = candidateRadius(state);
 
@@ -46,7 +49,8 @@ export default function ReferenceCandidates() {
     setBusy(true);
     setError(null);
     try {
-      const found = await fetchReferenceCandidates(radius, DEFAULT_CANDIDATE_COUNT);
+      const bounds = restrictToView ? getViewBounds() : null;
+        const found = await fetchReferenceCandidates(radius, DEFAULT_CANDIDATE_COUNT, bounds);
       dispatch({ type: 'SET_REF_CANDIDATES', payload: found });
       if (!found.length) setError('No stable place found: every pixel is below the coherence thresholds.');
     } catch (e) {
@@ -57,16 +61,56 @@ export default function ReferenceCandidates() {
   };
 
   const choose = (c: RefCandidate) =>
-    void chooseCandidate(getState(), c, { fetchPointTimeSeries, fetchBufferTimeSeries }, dispatch);
+      void chooseCandidate(getState(), c, { fetchPointTimeSeries, fetchBufferTimeSeries }, dispatch);
+
+    const autoPickInView = async () => {
+      const bounds = getViewBounds();
+      if (!bounds) {
+        setError("Zoom or pan the map first so a view window is available.");
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        const found = await fetchReferenceCandidates(radius, 1, bounds);
+        if (!found.length) {
+          setError("No stable place found in the current view.");
+          return;
+        }
+        dispatch({ type: "SET_REF_CANDIDATES", payload: found });
+        await chooseCandidate(getState(), found[0], { fetchPointTimeSeries, fetchBufferTimeSeries }, dispatch);
+      } catch (e) {
+        setError(`Could not auto-pick a reference: ${(e as Error).message}`);
+      } finally {
+        setBusy(false);
+      }
+    };
 
   return (
     <div className="ref-cand">
-      <button type="button" className="hist-btn" style={{ width: '100%', marginTop: 6 }} disabled={busy}
-        title={`Rank the most coherent places, judged over ${radius} m circles, as reference points`}
-        onClick={find}>
-        <i className={`fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-crosshairs'}`} style={{ marginRight: 6 }}></i>
-        {busy ? busyLabel(prep) : 'Find a stable reference'}
-      </button>
+      <label className="toggle-row" style={{ marginTop: 6, gap: 6, fontSize: "0.74em", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={restrictToView && Boolean(viewBounds)}
+            disabled={!viewBounds || busy}
+            onChange={e => setRestrictToView(e.target.checked)}
+          />
+          <span>{viewBounds ? "Restrict search to current view" : "Restrict search to current view (no view bounds)"}</span>
+        </label>
+        <div className="toggle-row" style={{ width: "100%", marginTop: 6, gap: 6 }}>
+          <button type="button" className="hist-btn" style={{ flex: 1 }} disabled={busy}
+            title={`Rank the most coherent places, judged over ${radius} m circles, as reference points`}
+            onClick={find}>
+            <i className={`fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-crosshairs'}`} style={{ marginRight: 6 }}></i>
+            {busy ? busyLabel(prep) : 'Find a stable reference'}
+          </button>
+          <button type="button" className="hist-btn" style={{ flex: "none" }} disabled={busy || !viewBounds}
+            title="Automatically pick and apply the top-ranked candidate inside the current map view"
+            onClick={autoPickInView}>
+            <i className="fa-solid fa-wand-magic-sparkles" style={{ marginRight: 4 }}></i>
+            Auto-pick
+          </button>
+        </div>
       {error && (
         <div className="row-label" role="alert" style={{ fontSize: '0.74em', color: 'var(--sb-red)', wordBreak: 'break-word' }}>{error}</div>
       )}

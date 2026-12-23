@@ -141,6 +141,7 @@ class CandidateParams:
     mask_layers: tuple[str, ...] = ("recommended_mask",)
     max_screen_pixels: int = 16_000_000
     screen_stride: int | None = None
+    bounds_latlon: tuple[float, float, float, float] | None = None
 
     @property
     def separation_m(self) -> float:
@@ -163,6 +164,12 @@ class CandidateParams:
             raise CandidateError("k_std must be finite and >= 0")
         if self.screen_stride is not None and self.screen_stride < 1:
             raise CandidateError("screen_stride must be at least 1")
+        if self.bounds_latlon is not None:
+            s, w, n, e = self.bounds_latlon
+            if not all(math.isfinite(v) for v in (s, w, n, e)):
+                raise CandidateError("bounds_latlon values must be finite")
+            if s > n or w > e:
+                raise CandidateError("bounds_latlon must satisfy south <= north and west <= east")
 
 
 # --- circles ---------------------------------------------------------------------
@@ -521,6 +528,25 @@ def find_reference_candidates(
     dy, dx = disc_offsets(ds, params.radius_m)
     runs = _row_runs(dy, dx)
     frac, mean, n_valid, nscore = scr.neighbourhood(runs, dy.size)
+
+    to_lonlat = Transformer.from_crs(crs, 4326, always_xy=True)
+    xv, yv = ds["x"].values, ds["y"].values
+    if params.bounds_latlon is not None:
+        s_lat, w_lon, n_lat, e_lon = params.bounds_latlon
+        to_grid = Transformer.from_crs(4326, crs, always_xy=True)
+        xs_c, ys_c = to_grid.transform(
+            [w_lon, w_lon, e_lon, e_lon],
+            [s_lat, n_lat, s_lat, n_lat],
+        )
+        x_min_b, x_max_b = float(min(xs_c)), float(max(xs_c))
+        y_min_b, y_max_b = float(min(ys_c)), float(max(ys_c))
+        in_win = (
+            (xv[None, :] >= x_min_b)
+            & (xv[None, :] <= x_max_b)
+            & (yv[:, None] >= y_min_b)
+            & (yv[:, None] <= y_max_b)
+        )
+        nscore = np.where(in_win, nscore, -np.inf)
 
     sep = params.separation_m
     n_short = max(3 * params.n, params.n + 10)
@@ -892,6 +918,10 @@ def candidate_query(
     screen_stride: Optional[int] = Query(
         None, ge=1, le=64, **api.PARAMS["screen_stride"]
     ),
+      south: Optional[float] = Query(None, ge=-90, le=90),
+      west: Optional[float] = Query(None, ge=-180, le=180),
+      north: Optional[float] = Query(None, ge=-90, le=90),
+      east: Optional[float] = Query(None, ge=-180, le=180),
 ) -> CandidateParams:
     """FastAPI dependency: the ``GET /reference_candidates`` query, for both servers."""
     return CandidateParams(
@@ -907,6 +937,11 @@ def candidate_query(
         similarity_layer=similarity_layer,
         displacement_layer=displacement_layer,
         screen_stride=screen_stride,
+          bounds_latlon=(
+              (south, west, north, east)
+              if all(v is not None for v in (south, west, north, east))
+              else None
+          ),
     )
 
 
